@@ -52,7 +52,7 @@ export default function AdminDashboard() {
   const dashboardItems = [
     { title: "Employee Master", link: "/employermasterlist", color: "#007bff", icon: "bi-people-fill" },
     { title: "Client Master", link: "/clientlist", color: "#28a745", icon: "bi-person-badge-fill" },
-    { title: "Bank Master", link: "/bankmasterlist", color: "#17a2b8", icon: "bi-bank" },
+    { title: "Bank Master", link: "/admin/masters/bankmasterlist", color: "#17a2b8", icon: "bi-bank" },
     { title: "Demat Master", link: "/dematmaster-list", color: "#ffc107", icon: "bi-wallet2" },
     { title: "Security Master", link: "/securitymasterlist", color: "#dc3545", icon: "bi-shield-lock-fill" },
     { title: "Property Master", link: "/display-property", color: "#6c757d", icon: "bi-house-door-fill" },

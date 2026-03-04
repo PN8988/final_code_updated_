@@ -22,57 +22,89 @@ import { AddCircle, Save, Edit } from "@mui/icons-material";
 import "bootstrap/dist/css/bootstrap.min.css";
 
 const FinancialYear = ({ onSelectYear }) => {
+  // ✅ always array
   const [financialYears, setFinancialYears] = useState([]);
+
   const [newYearLabel, setNewYearLabel] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [editYearId, setEditYearId] = useState(null);
 
-  // ✅ Fetch all financial years
+  /*
+  ============================================
+  FETCH ALL FINANCIAL YEARS
+  ============================================
+  */
   useEffect(() => {
     fetchFinancialYears();
   }, []);
 
   const fetchFinancialYears = async () => {
     try {
-      const res = await axios.get("http://localhost:8080/api/financialYear");
-      setFinancialYears(res.data);
+      const response = await axios.get(
+        "http://localhost:8080/api/financial-years/current"
+      );
+
+      console.log("API response:", response.data);
+
+      // ✅ handle wrapper response safely
+      const data = response?.data?.data || response?.data || [];
+
+      // ✅ always ensure array
+      setFinancialYears(Array.isArray(data) ? data : [data]);
+
     } catch (error) {
       console.error("Error fetching financial years:", error);
+      setFinancialYears([]); // prevent crash
     }
   };
 
-  // ✅ Auto-generate label when start or end date changes
+  /*
+  ============================================
+  AUTO GENERATE LABEL
+  ============================================
+  */
   useEffect(() => {
     if (startDate && endDate) {
       const start = new Date(startDate);
       const end = new Date(endDate);
-      const startYear = start.getFullYear();
-      const endYear = end.getFullYear();
-      setNewYearLabel(`${startYear}-${endYear}`);
+      setNewYearLabel(`${start.getFullYear()}-${end.getFullYear()}`);
     }
   }, [startDate, endDate]);
 
-  // ✅ Validate Financial Year range (April 1 to March 31)
+  /*
+  ============================================
+  VALIDATE APRIL → MARCH RANGE
+  ============================================
+  */
   const isValidFinancialYear = (start, end) => {
     const startDt = new Date(start);
     const endDt = new Date(end);
-    const isStartApril = startDt.getMonth() === 3 && startDt.getDate() === 1; // April 1
-    const isEndMarch = endDt.getMonth() === 2 && endDt.getDate() === 31; // March 31
-    const validDuration =
-      endDt.getFullYear() - startDt.getFullYear() === 1 && isStartApril && isEndMarch;
-    return validDuration;
+
+    const isStartApril = startDt.getMonth() === 3 && startDt.getDate() === 1;
+    const isEndMarch = endDt.getMonth() === 2 && endDt.getDate() === 31;
+
+    return (
+      endDt.getFullYear() - startDt.getFullYear() === 1 &&
+      isStartApril &&
+      isEndMarch
+    );
   };
 
-  // ✅ Add or Update Financial Year
+  /*
+  ============================================
+  ADD / UPDATE YEAR
+  ============================================
+  */
   const handleSaveYear = async () => {
     if (!startDate || !endDate)
       return alert("Please select both start and end dates.");
-    if (!isValidFinancialYear(startDate, endDate))
-      return alert("Financial Year must be from 1st April to 31st March of next year.");
 
-    const newYear = {
+    if (!isValidFinancialYear(startDate, endDate))
+      return alert("Financial Year must be April 1 → March 31");
+
+    const payload = {
       yearLabel: newYearLabel,
       startDate,
       endDate,
@@ -82,46 +114,69 @@ const FinancialYear = ({ onSelectYear }) => {
     try {
       if (isEditing) {
         await axios.put(
-          `http://localhost:8080/api/financialYear/${editYearId}`,
-          newYear
+          `http://localhost:8080/api/financial-years/${editYearId}`,
+          payload
         );
       } else {
-        await axios.post("http://localhost:8080/api/financialYear", newYear);
+        await axios.post(
+          "http://localhost:8080/api/financial-years",
+          payload
+        );
       }
+
       setNewYearLabel("");
       setStartDate("");
       setEndDate("");
       setIsEditing(false);
       setEditYearId(null);
+
       fetchFinancialYears();
     } catch (error) {
       console.error("Error saving financial year:", error);
     }
   };
 
-  // ✅ Edit existing year
+  /*
+  ============================================
+  EDIT YEAR
+  ============================================
+  */
   const handleEdit = (year) => {
     setNewYearLabel(year.yearLabel);
     setStartDate(year.startDate || "");
     setEndDate(year.endDate || "");
     setIsEditing(true);
-    setEditYearId(year.id);
+    setEditYearId(year.financeId);
   };
 
-  // ✅ Toggle active status
+  /*
+  ============================================
+  TOGGLE ACTIVE
+  ============================================
+  */
   const handleToggleActive = async (year) => {
     try {
-      await axios.put(`http://localhost:8080/api/financialYear/${year.id}`, {
-        ...year,
-        active: !year.active,
-      });
+      await axios.put(
+        `http://localhost:8080/api/financial-years/${year.financeId}`,
+        {
+          yearLabel: year.yearLabel,
+          startDate: year.startDate,
+          endDate: year.endDate,
+          active: !year.active,
+        }
+      );
+
       fetchFinancialYears();
     } catch (error) {
       console.error("Error updating status:", error);
     }
   };
 
-  // ✅ Select financial year globally (prop to parent)
+  /*
+  ============================================
+  SELECT YEAR
+  ============================================
+  */
   const handleSelectYear = (year) => {
     if (onSelectYear) onSelectYear(year);
   };
@@ -138,7 +193,7 @@ const FinancialYear = ({ onSelectYear }) => {
             Financial Year Management
           </Typography>
 
-          {/* Input Section */}
+          {/* FORM */}
           <Grid container spacing={2} alignItems="center" className="mb-3">
             <Grid item xs={12} sm={3}>
               <TextField
@@ -163,13 +218,7 @@ const FinancialYear = ({ onSelectYear }) => {
             </Grid>
 
             <Grid item xs={12} sm={3}>
-              <TextField
-                fullWidth
-                label="Financial Year (auto)"
-                value={newYearLabel}
-                onChange={(e) => setNewYearLabel(e.target.value)}
-                disabled
-              />
+              <TextField fullWidth label="Financial Year" value={newYearLabel} disabled />
             </Grid>
 
             <Grid item xs={12} sm={3} className="text-center">
@@ -184,7 +233,7 @@ const FinancialYear = ({ onSelectYear }) => {
             </Grid>
           </Grid>
 
-          {/* Table Section */}
+          {/* TABLE */}
           <TableContainer component={Paper}>
             <Table>
               <TableHead style={{ backgroundColor: "#f5f5f5" }}>
@@ -197,33 +246,47 @@ const FinancialYear = ({ onSelectYear }) => {
                   <TableCell><strong>Actions</strong></TableCell>
                 </TableRow>
               </TableHead>
+
               <TableBody>
-                {financialYears.map((year, index) => (
-                  <TableRow
-                    key={index}
-                    hover
-                    onClick={() => handleSelectYear(year)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <TableCell>{year.id}</TableCell>
-                    <TableCell>{year.yearLabel}</TableCell>
-                    <TableCell>{year.startDate}</TableCell>
-                    <TableCell>{year.endDate}</TableCell>
-                    <TableCell>
-                      <Switch
-                        checked={year.active}
-                        onChange={() => handleToggleActive(year)}
-                        color="primary"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <IconButton color="secondary" onClick={() => handleEdit(year)}>
-                        <Edit />
-                      </IconButton>
+                {Array.isArray(financialYears) && financialYears.length > 0 ? (
+                  financialYears.map((year) => (
+                    <TableRow
+                      key={year.financeId}
+                      hover
+                      onClick={() => handleSelectYear(year)}
+                      style={{ cursor: "pointer" }}
+                    >
+                      <TableCell>{year.financeId}</TableCell>
+                      <TableCell>{year.yearLabel}</TableCell>
+                      <TableCell>{year.startDate}</TableCell>
+                      <TableCell>{year.endDate}</TableCell>
+
+                      <TableCell>
+                        <Switch
+                          checked={year.active}
+                          onChange={() => handleToggleActive(year)}
+                        />
+                      </TableCell>
+
+                      <TableCell>
+                        <IconButton
+                          color="secondary"
+                          onClick={() => handleEdit(year)}
+                        >
+                          <Edit />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center">
+                      No financial years found
                     </TableCell>
                   </TableRow>
-                ))}
+                )}
               </TableBody>
+
             </Table>
           </TableContainer>
         </CardContent>

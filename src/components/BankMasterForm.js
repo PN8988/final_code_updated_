@@ -282,47 +282,47 @@ const BankMasterForm = () => {
     }
   }, [editingBank]);
 
-  const handleIndiaChange = (e, index) => {
-    const { name, value } = e.target;
-    const updated = [...indiaForm];
-    updated[index][name] = value;
+//   const handleIndiaChange = (e, index) => {
+//     const { name, value } = e.target;
+//     const updated = [...indiaForm];
+//     updated[index][name] = value;
 
-    // 🔹 Auto-split PAN & InfoSourceCode when infoSourceName entered
-    if (name === "infoSourceName" && value.includes(".")) {
-      const [pan, code] = value.split(".");
-      updated[index].panNo = pan || "";
-      updated[index].infoSourceCode = code || "";
-    }
+//     // 🔹 Auto-split PAN & InfoSourceCode when infoSourceName entered
+//     if (name === "infoSourceName" && value.includes(".")) {
+//       const [pan, code] = value.split(".");
+//       updated[index].panNo = pan || "";
+//       updated[index].infoSourceCode = code || "";
+//     }
 
-    setIndiaForm(updated);
+//     setIndiaForm(updated);
 
-    // 🔹 Fetch State & City when Pincode entered
-    if (name === "pinCode" && value.length === 6) {
-      axios
-        .get(`https://api.postalpincode.in/pincode/${value}`)
-        .then((res) => {
-          if (res.data && res.data[0].Status === "Success") {
-            updated[index].state = res.data[0].PostOffice[0].State || "";
-            updated[index].city = res.data[0].PostOffice[0].District || "";
-            setIndiaForm([...updated]);
-          }
-        })
-        .catch((err) => console.error("Pincode fetch error:", err));
-    }
+//     // 🔹 Fetch State & City when Pincode entered
+//     if (name === "pinCode" && value.length === 6) {
+//       axios
+//         .get(`https://api.postalpincode.in/pincode/${value}`)
+//         .then((res) => {
+//           if (res.data && res.data[0].Status === "Success") {
+//             updated[index].state = res.data[0].PostOffice[0].State || "";
+//             updated[index].city = res.data[0].PostOffice[0].District || "";
+//             setIndiaForm([...updated]);
+//           }
+//         })
+//         .catch((err) => console.error("Pincode fetch error:", err));
+//     }
 
-    // 🔹 Fetch IFSC suggestions
-    if (name === "ifscCode" && value.length > 2) {
-  axios
-    .get(`http://localhost:8080/api/residential/getBankByIfsc/${value}`)
-    .then((res) => setIfscSuggestions(res.data || []))
-    .catch((err) => {
-      console.error("Error fetching IFSC suggestions:", err);
-      setIfscSuggestions([]);
-    });
-} else if (name === "ifscCode") {
-  setIfscSuggestions([]);
-}
-  };
+//     // 🔹 Fetch IFSC suggestions
+//     if (name === "ifscCode" && value.length > 2) {
+//   axios
+//     .get(`http://localhost:8080/api/residential/getBankByIfsc/${value}`)
+//     .then((res) => setIfscSuggestions(res.data || []))
+//     .catch((err) => {
+//       console.error("Error fetching IFSC suggestions:", err);
+//       setIfscSuggestions([]);
+//     });
+// } else if (name === "ifscCode") {
+//   setIfscSuggestions([]);
+// }
+//   };
 
   const handleSelectIfsc = (ifsc, index) => {
     const updated = [...indiaForm];
@@ -392,7 +392,7 @@ const BankMasterForm = () => {
     } else {
       axios
         .post(
-          "http://localhost:8080/api/residential/bankDetailsMaster",
+          `http://localhost:8080/api/residential/bankDetailsMaster`,
           payload
         )
         .then(() => {
@@ -429,6 +429,32 @@ const BankMasterForm = () => {
       },
     ]);
   };
+
+  // Inside BankMasterForm.jsx
+const handleIndiaChange = (e, index) => {
+  const { name, value } = e.target;
+  const updated = [...indiaForm];
+  updated[index][name] = value;
+
+  // ... (pincode logic)
+
+  // 🔹 FIX: Use the correct endpoint /api/bank/ instead of /api/residential/
+  if (name === "ifscCode" && value.length > 2) {
+    axios
+     .get(`http://localhost:8080/api/bank/ifsc/${value}`)
+ // Path updated
+      .then((res) => {
+  setIfscSuggestions(res.data ? [res.data] : []);
+})
+
+      .catch((err) => {
+        console.error("Error fetching IFSC suggestions:", err);
+        setIfscSuggestions([]);
+      });
+  } else if (name === "ifscCode") {
+    setIfscSuggestions([]);
+  }
+};
 
   const handleClose = () => navigate("/bankmasterlist");
 

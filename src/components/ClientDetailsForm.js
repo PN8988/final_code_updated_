@@ -85,7 +85,7 @@ const ClientDetailsForm = ({ onSave, existingPanIds = [] }) => {
     // if (!formData.gender) {
     //   newErrors.gender = 'This field is required.';
     // }
-
+    
     if (!formData.contact.trim()) newErrors.contact = 'This field is required.';
     if (!formData.homeState) newErrors.homeState = 'This field is required.';
     if (!formData.mobileNumber.trim()) {

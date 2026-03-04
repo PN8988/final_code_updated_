@@ -343,9 +343,10 @@ const ClientList = () => {
       }
     };
 
-    fetchClients();
-  }, [location.state]);
+    
 
+    fetchClients();
+ }, [location.state?.refresh]);
   // ✅ Search filter
   const filteredClients = clients.filter((client) =>
     Object.values(client)
@@ -404,6 +405,7 @@ const openClientProfile = async (client) => {
     }
   });
 };
+
 
 
   // ✅ Delete client
@@ -481,6 +483,7 @@ const openClientProfile = async (client) => {
               </Stack>
             </Col>
           </Row>
+
 
           {/* 🧾 Table Section */}
           <TableContainer component={Paper} sx={{ borderRadius: 2 }}>

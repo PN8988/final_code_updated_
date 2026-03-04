@@ -1,5 +1,4 @@
-import React, { useState } from "react";
-import axios from "axios";
+import React, { useEffect, useState } from "react";
 import {
   Box,
   Card,
@@ -11,107 +10,224 @@ import {
   InputAdornment,
   Snackbar,
   Alert,
+  Divider,
+  Stack
 } from "@mui/material";
-import { Visibility, VisibilityOff, Lock, Badge } from "@mui/icons-material";
+import {
+  Visibility,
+  VisibilityOff,
+  Lock,
+  Badge,
+  Delete
+} from "@mui/icons-material";
+import axios from "axios";
+import { useClientKyc } from "../Context/ClientKycContext";
+
+const API_BASE = "http://localhost:8080/api/income-credentials";
 
 const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 
-export default function IncomeCredentialsForm({ userId, onSave }) {
+export default function IncomeCredentialsForm({ onSave }) {
+  const { client } = useClientKyc();
+
+  const panNumber = client?.panNumber || "";
+
+  // ================= STATE =================
   const [form, setForm] = useState({
-    incomeId: "",
-    password: "",
+    incomeId: null,
+    incomeCredentialId: panNumber,
+    incomeCredentialPassword: ""
   });
 
-  const [errors, setErrors] = useState({});
+  const [alreadySaved, setAlreadySaved] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [snackbar, setSnackbar] = useState(false);
+  const [errors, setErrors] = useState({});
 
-  /* ---------------- VALIDATION ---------------- */
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: "",
+    severity: "success"
+  });
+
+  // ================= AUTO FILL PAN =================
+  useEffect(() => {
+    if (panNumber) {
+      setForm((prev) => ({
+        ...prev,
+        incomeCredentialId: panNumber
+      }));
+    }
+  }, [panNumber]);
+
+  // ================= FETCH EXISTING (GET BY PAN) =================
+  useEffect(() => {
+    if (!panNumber) return;
+
+    axios
+      .get(`${API_BASE}/pan/${panNumber}`)
+      .then((res) => {
+        if (res.data?.data) {
+          const data = res.data.data;
+
+          setForm({
+            incomeId: data.incomeId,
+            incomeCredentialId: data.incomeCredentialId,
+            incomeCredentialPassword: data.incomeCredentialPassword || ""
+          });
+
+          setAlreadySaved(true);
+        }
+      })
+      .catch(() => setAlreadySaved(false));
+  }, [panNumber]);
+
+  // ================= VALIDATION =================
   const validate = () => {
     const newErrors = {};
 
-    if (!form.incomeId) {
-      newErrors.incomeId = "PAN ID is required";
-    } else if (!panRegex.test(form.incomeId.toUpperCase())) {
-      newErrors.incomeId = "Enter valid PAN (ABCDE1234F)";
+    if (!panRegex.test(form.incomeCredentialId)) {
+      newErrors.incomeCredentialId = "Invalid PAN format";
     }
 
-    if (!form.password) {
-      newErrors.password = "Password is required";
-    } else if (form.password.length < 6) {
-      newErrors.password = "Minimum 6 characters required";
+    if (!form.incomeCredentialPassword) {
+      newErrors.incomeCredentialPassword = "Password required";
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  /* ---------------- SUBMIT ---------------- */
- const handleSubmit = async () => {
-  if (!validate()) return;
+  // ================= CREATE / UPDATE =================
+  const handleSaveOrUpdate = async () => {
+    if (!validate()) return;
 
-  // ✅ Build payload according to backend DTO
-  const payload = {
-    userId: userId, // pass userId from parent
-    incomeCredentialId: form.incomeId,
-    incomeCredentialPassword: form.password,
-    // Optional: kycId if updating existing KYC, else backend will create a new KYC
-    // kycId: existingKycId || undefined
+    const payload = {
+      incomeCredentialId: form.incomeCredentialId,
+      incomeCredentialPassword: form.incomeCredentialPassword
+    };
+
+    try {
+      setLoading(true);
+
+      // ===== UPDATE =====
+      if (alreadySaved && form.incomeId) {
+        await axios.put(`${API_BASE}/${form.incomeId}`, payload);
+
+        setSnackbar({
+          open: true,
+          message: "Income credentials updated successfully",
+          severity: "success"
+        });
+      }
+
+      // ===== CREATE =====
+      else {
+        const res = await axios.post(API_BASE, payload);
+
+        if (res.data?.data) {
+          setForm((prev) => ({
+            ...prev,
+            incomeId: res.data.data.incomeId
+          }));
+        }
+
+        setAlreadySaved(true);
+
+        setSnackbar({
+          open: true,
+          message: "Income credentials saved successfully",
+          severity: "success"
+        });
+      }
+
+      // move stepper next
+      setTimeout(() => {
+        onSave?.({ incomeCompleted: true, moveNext: true });
+      }, 800);
+
+    } catch (err) {
+      console.log("ERROR →", err.response?.data);
+
+      setSnackbar({
+        open: true,
+        message: err.response?.data?.message || "Operation failed",
+        severity: "error"
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
-  try {
-    const response = await axios.post(
-      "http://localhost:8080/api/income-credentials/save",
-      payload
-    );
+  // ================= DELETE (BY PAN) =================
+  const handleDelete = async () => {
+    if (!panNumber) return;
 
-    // ✅ Show success snackbar
-    setSnackbar(true);
+    try {
+      setLoading(true);
 
-    // Optional: call parent callback with response
-    if (onSave) onSave(response.data);
+      await axios.delete(`${API_BASE}/pan/${panNumber}`);
 
-    // ✅ Clear form after save
-    setForm({ incomeId: "", password: "" });
+      setForm({
+        incomeId: null,
+        incomeCredentialId: panNumber,
+        incomeCredentialPassword: ""
+      });
 
-  } catch (err) {
-    // ⚠️ Show proper error from backend
-    const msg = err.response?.data?.message || "Something went wrong";
-    alert(msg);
-  }
-};
+      setAlreadySaved(false);
 
-  /* ---------------- UI ---------------- */
+      setSnackbar({
+        open: true,
+        message: "Income credentials deleted successfully",
+        severity: "success"
+      });
+
+    } catch {
+      setSnackbar({
+        open: true,
+        message: "Delete failed",
+        severity: "error"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ================= UI =================
   return (
     <Box display="flex" justifyContent="center" mt={5}>
       <Card sx={{ width: 420, borderRadius: 3, boxShadow: 4 }}>
         <CardContent>
-          <Typography variant="h6" fontWeight={600} gutterBottom>
+          <Typography variant="h6" fontWeight={600}>
             Income Credentials
           </Typography>
 
-          <Typography variant="body2" color="text.secondary" mb={3}>
+          <Typography variant="body2" color="text.secondary" mb={2}>
             Enter Income Tax login details
           </Typography>
 
-          {/* PAN / Income ID */}
+          {alreadySaved && (
+            <>
+              <Alert severity="success" sx={{ mb: 2 }}>
+                Income credentials already added
+              </Alert>
+              <Divider sx={{ mb: 2 }} />
+            </>
+          )}
+
+          {/* PAN */}
           <TextField
             fullWidth
             label="Income ID (PAN)"
-            placeholder="ABCDE1234F"
-            value={form.incomeId}
-            onChange={(e) =>
-              setForm({ ...form, incomeId: e.target.value.toUpperCase() })
-            }
-            error={!!errors.incomeId}
-            helperText={errors.incomeId}
+            value={form.incomeCredentialId}
             margin="normal"
             InputProps={{
+              readOnly: true,
               startAdornment: (
                 <InputAdornment position="start">
                   <Badge fontSize="small" />
                 </InputAdornment>
-              ),
+              )
             }}
           />
 
@@ -120,10 +236,15 @@ export default function IncomeCredentialsForm({ userId, onSave }) {
             fullWidth
             label="Password"
             type={showPassword ? "text" : "password"}
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            error={!!errors.password}
-            helperText={errors.password}
+            value={form.incomeCredentialPassword}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                incomeCredentialPassword: e.target.value
+              })
+            }
+            error={!!errors.incomeCredentialPassword}
+            helperText={errors.incomeCredentialPassword}
             margin="normal"
             InputProps={{
               startAdornment: (
@@ -133,37 +254,49 @@ export default function IncomeCredentialsForm({ userId, onSave }) {
               ),
               endAdornment: (
                 <InputAdornment position="end">
-                  <IconButton
-                    onClick={() => setShowPassword(!showPassword)}
-                    edge="end"
-                  >
+                  <IconButton onClick={() => setShowPassword(!showPassword)}>
                     {showPassword ? <VisibilityOff /> : <Visibility />}
                   </IconButton>
                 </InputAdornment>
-              ),
+              )
             }}
           />
 
-          <Button
-            fullWidth
-            variant="contained"
-            sx={{ mt: 3, py: 1.2, borderRadius: 2 }}
-            onClick={handleSubmit}
-          >
-            Save Credentials
-          </Button>
+          <Stack direction="row" spacing={2} mt={3}>
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={handleSaveOrUpdate}
+              disabled={loading}
+            >
+              {loading
+                ? "Processing..."
+                : alreadySaved
+                ? "Update & Continue"
+                : "Save & Continue"}
+            </Button>
+
+            {alreadySaved && (
+              <Button
+                color="error"
+                variant="outlined"
+                onClick={handleDelete}
+                disabled={loading}
+                startIcon={<Delete />}
+              >
+                Delete
+              </Button>
+            )}
+          </Stack>
         </CardContent>
       </Card>
 
-      {/* SUCCESS MESSAGE */}
       <Snackbar
-        open={snackbar}
-        autoHideDuration={3000}
-        onClose={() => setSnackbar(false)}
+        open={snackbar.open}
+        autoHideDuration={2500}
+        onClose={() => setSnackbar({ ...snackbar, open: false })}
       >
-        <Alert severity="success" variant="filled">
-          Income credentials saved successfully
-        </Alert>
+        <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
       </Snackbar>
     </Box>
   );

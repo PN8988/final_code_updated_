@@ -1,406 +1,342 @@
 import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { getBankMasterList } from "../service/BankService";
+import { useClientKyc } from "../Context/ClientKycContext";
 import {
-  Box,
-  Grid,
+  TextField,
   Card,
   CardContent,
-  Typography,
-  TextField,
+  Box,
+  Grid,
   MenuItem,
+  Typography,
   Button,
-  Divider,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Dialog,
 } from "@mui/material";
-import {
-  saveBankAccount,
-  getBankMasterList,
-  getBankByIfsc,
-  addBankAccount,
-} from "../service/BankService";
-import { useNavigate, useLocation } from "react-router-dom";
-import "bootstrap/dist/css/bootstrap.min.css";
-import axios from "axios";
 
-const BankForm = ({ onSave, profileId}) => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const selectedClient = location.state?.selectedClient;
+const BankForm = ({ client, onSave, existingBanks = [] }) => {
+  const { client: kycClient } = useClientKyc();
+  const panNumber = kycClient?.panNumber;
 
   const [banks, setBanks] = useState([]);
-  const [selectedBankDetails, setSelectedBankDetails] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [bankDetails, setBankDetails] = useState(null);
+  const [openBanksDialog, setOpenBanksDialog] = useState(false);
+
+  const [financialYear, setFinancialYear] = useState(""); // dynamic FY
+  const [availableYears, setAvailableYears] = useState([]); // list of FYs
 
   const [formData, setFormData] = useState({
     accountNumber: "",
-    // accountHolderName: "",
     accountType: "",
-    refund: "",
+    hasNominee: "",
     nominee: "",
-    client: { panId: selectedClient?.panId || "" },
-    bankMaster: { ifscCode: "" },
+    ifscCode: "",
   });
 
+  // Generate last 10 financial years dynamically
+  useEffect(() => {
+    const currentYear = new Date().getFullYear();
+    const years = [];
+    for (let i = 0; i < 10; i++) {
+      const fy = `${currentYear - i - 1}-${currentYear - i}`;
+      years.push(fy);
+    }
+    setAvailableYears(years);
+    setFinancialYear(years[0]); // default FY
+  }, []);
 
-const profile = location.state?.profile;
+  // Fetch bank master list once
+  useEffect(() => {
+    getBankMasterList().then((res) => setBanks(res.data || []));
+  }, []);
 
-console.log("Profile received in BankForm:", profile);
+  // Handle IFSC input and fetch bank details
+  const handleChange = async (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
 
- profileId = profile?.profileId;
-console.log("ProfileId => ", profileId);
-  
-//const profileId = location.state?.profileId;
+   if (name === "ifscCode") {
+  const ifscCode = value?.trim()?.toUpperCase();
 
-useEffect(() => {
-  console.log("Received profileId => ", profileId);
-}, []);
+  if (!ifscCode) {
+    setBankDetails(null);
+    return;
+  }
+
+  try {
+    const res = await axios.get(
+      `http://localhost:8080/api/bank-master/${ifscCode}`
+    );
+    setBankDetails(res.data);
+  } catch (error) {
+    console.error("Error fetching bank by IFSC:", error);
+    setBankDetails(null);
+  }
+}
+  }
+
+  // Save bank account for selected financial year
 const handleSubmit = async (e) => {
   e.preventDefault();
 
-  if (!selectedClient?.panId) {
-    alert("⚠️ Client PAN ID is required.");
-    return;
-  }
-  if (!formData.bankMaster.ifscCode) {
-    alert("⚠️ Please select a bank (IFSC code).");
-    return;
-  }
-  if (!formData.accountNumber.trim()) {
-    alert("⚠️ Account Number is required.");
-    return;
-  }
-  if (!profileId) {
-    alert("⚠️ Client Profile ID is missing.");
-    return;
-  }
+  if (!panNumber)
+    return alert("PAN not available. Please complete KYC first.");
 
-  setLoading(true);
+  if (!financialYear)
+    return alert("Please select a Financial Year first.");
 
+  const duplicate = existingBanks.some(
+    (b) =>
+      b.ifscCode === formData.ifscCode &&
+      b.accountNumber === formData.accountNumber &&
+      b.financialYear === financialYear &&
+      b.panNumber === panNumber // ✅ PAN-based uniqueness
+  );
+
+  if (duplicate)
+    return alert(`This bank account already exists for ${financialYear}.`);
+
+  const payload = {
+    clientProfileId: client?.profileId, // 🔒 kept as-is
+    panNumber,                          // ✅ NEW (PAN-based support)
+    financialYear,
+    accountHolderName: client?.fullName || "",
+    accountNumber: formData.accountNumber,
+    accountType: formData.accountType,
+    nominee: formData.hasNominee === "YES" ? formData.nominee : null,
+    ifscCode: formData.ifscCode,
+  };
+
+  setSaving(true);
   try {
-    // ✅ Extract fields from formData to use in payload
-    const { accountNumber, accountType, nominee, refund, bankMaster } = formData;
-    const accountHolderName = selectedClient?.clientName || ""; // or from formData if editable
-    const ifscCode = bankMaster.ifscCode;
+    const res = await axios.post(
+  `http://localhost:8080/api/bank-accounts/by-pan/${panNumber}`,
+  payload
+);
 
-    const payload = {
-      accountHolderName,
-      accountNumber,
-      accountType,
-      nominee,
-      refund,
-      bankMaster: { ifscCode },
-      profile: { profileId }, // REQUIRED
-    };
+    onSave?.(res.data);
 
-    // Call backend APIs
-    await saveBankAccount(payload);
-    await addBankAccount(profileId, payload);
+    setFormData({
+      accountNumber: "",
+      accountType: "",
+      hasNominee: "",
+      nominee: "",
+      ifscCode: "",
+    });
 
-    alert("Bank Account added successfully!");
-    navigate("/bank-list", { state: { selectedClient } });
+    setBankDetails(null);
   } catch (err) {
-    alert(err.response?.data || "Error adding bank account.");
+    console.error(err);
+    alert("Failed to save bank details");
   } finally {
-    setLoading(false);
+    setSaving(false);
   }
 };
 
 
-  // ✅ Fetch list of banks
-  useEffect(() => {
-    getBankMasterList()
-      .then((res) => setBanks(res.data || []))
-      .catch(() => setBanks([]));
-  }, []);
-
-  // ✅ Handle input change
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  // ✅ Handle IFSC change
-  const handleBankChange = async (e) => {
-    const ifsc = e.target.value;
-    setFormData((prev) => ({
-      ...prev,
-      bankMaster: { ifscCode: ifsc },
-    }));
-
-    if (ifsc) {
-      try {
-        const res = await getBankByIfsc(ifsc);
-        setSelectedBankDetails(res.data);
-      } catch (err) {
-        console.error("Error fetching bank details", err);
-        setSelectedBankDetails(null);
-      }
-    } else {
-      setSelectedBankDetails(null);
-    }
-  };
-
-  // ✅ Submit form
-  // const handleSubmit = async (e) => {
-  //   e.preventDefault();
-
-  //   if (!selectedClient?.panId) {
-  //     alert("⚠️ Client PAN ID is required.");
-  //     return;
-  //   }
-  //   if (!formData.bankMaster.ifscCode) {
-  //     alert("⚠️ Please select a bank (IFSC code).");
-  //     return;
-  //   }
-  //   if (!formData.accountNumber.trim()) {
-  //     alert("⚠️ Account Number is required.");
-  //     return;
-  //   }
-
-  //   setLoading(true);
-
-  //   try {
-  //     const payload = {
-  //       ...formData,
-  //       client: { panId: selectedClient.panId },
-  //       bankMaster: { ifscCode: formData.bankMaster.ifscCode },
-  //     };
-
-  //     const res = await saveBankAccount(payload);
-  //     console.log("✅ Bank Account Saved:", res.data);
-  //     alert("✅ Bank Account saved successfully!");
-
-  //     if (typeof onSave === "function") onSave();
-
-  //     // Navigate to list after save
-  //     navigate("/bank-list", { state: { selectedClient } });
-  //   } catch (err) {
-  //     console.error("❌ Error saving bank account:", err);
-  //     alert(
-  //       err.response?.data ||
-  //         "An error occurred while saving the bank account."
-  //     );
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
-
-  // ✅ Navigate to Bank List
-  const handleViewBanks = () => {
-    navigate("/bank-list", { state: { selectedClient } });
-  };
-
-  // ✅ Navigate to Bank Import Landing Page
-  
-
   return (
-    <Box className="container my-4">
-      <Card elevation={4} className="shadow-sm">
-        <CardContent>
-          {/* 🔹 Client Information */}
-          {selectedClient && (
-            <Box mb={3}>
-              <Typography variant="h6" color="primary" gutterBottom>
-                Client Information
-              </Typography>
-              <Divider />
-              <Grid container spacing={2} className="mt-1">
-                {[
-                  { label: "Client Name", value: selectedClient.clientName },
-                  { label: "Email ID", value: selectedClient.emailId },
-                  { label: "PAN ID", value: selectedClient.panId },
-                  { label: "Mobile", value: selectedClient.mobileNumber },
-                ].map((item, i) => (
-                  <Grid item xs={12} md={3} key={i}>
-                    <Typography variant="body2" fontWeight="bold">
-                      {item.label}
-                    </Typography>
-                    <Typography
-                      variant="body2"
-                      className="border rounded p-1 bg-light"
-                    >
-                      {item.value || "N/A"}
-                    </Typography>
-                  </Grid>
-                ))}
-              </Grid>
-            </Box>
-          )}
+    <Card elevation={3}>
+      <CardContent>
+        <Box mb={2}>
+          <TextField fullWidth label="PAN Number" value={panNumber || ""} InputProps={{ readOnly: true }} />
+        </Box>
 
-          {/* 🔹 Bank Details */}
-          {selectedBankDetails && (
-            <Box mb={3}>
-              <Typography variant="h6" color="secondary" gutterBottom>
-                Bank Details
-              </Typography>
-              <Divider />
-              <Grid container spacing={2} className="mt-1">
-                {[
-                  { label: "Bank Name", value: selectedBankDetails.bankName },
-                  {
-                    label: "Manager Email",
-                    value: selectedBankDetails.managerEmail,
-                  },
-                  {
-                    label: "Manager Contact",
-                    value: selectedBankDetails.managerContact,
-                  },
-                  {
-                    label: "Website",
-                    value: selectedBankDetails.bankWebsite,
-                  },
-                ].map((item, i) => (
-                  <Grid item xs={12} md={3} key={i}>
-                    <Typography variant="body2" fontWeight="bold">
-                      {item.label}
-                    </Typography>
-                    <Typography className="border rounded p-1 bg-light">
-                      {item.value || "N/A"}
-                    </Typography>
-                  </Grid>
-                ))}
-              </Grid>
-            </Box>
-          )}
+        {/* Financial Year Selector */}
+        <Box mb={2} display="flex" gap={2}>
+          <TextField
+            select
+            label="Financial Year"
+            value={financialYear}
+            onChange={(e) => setFinancialYear(e.target.value)}
+            fullWidth
+          >
+            {availableYears.map((fy) => (
+              <MenuItem key={fy} value={fy}>
+                {fy}
+              </MenuItem>
+            ))}
+          </TextField>
 
-          {/* 🔹 Bank Account Entry Form */}
-          <form onSubmit={handleSubmit}>
-            <Typography variant="h6" gutterBottom color="text.primary">
-              Add Bank Account
-            </Typography>
-            <Divider className="mb-3" />
+          <Button
+            variant="outlined"
+            onClick={() => setOpenBanksDialog(true)}
+            sx={{ whiteSpace: "nowrap" }}
+          >
+            View Bank Accounts
+          </Button>
+        </Box>
 
-            <Grid container spacing={2}>
-              <Grid item xs={12} md={6}>
+        <form onSubmit={handleSubmit}>
+          <Grid container spacing={2}>
+            <Grid item xs={6}>
+              <TextField
+                fullWidth
+                label="Account Number"
+                name="accountNumber"
+                value={formData.accountNumber}
+                onChange={handleChange}
+                required
+              />
+            </Grid>
+
+            <Grid item xs={6}>
+              <TextField
+                select
+                fullWidth
+                label="Account Type"
+                name="accountType"
+                value={formData.accountType}
+                onChange={handleChange}
+                required
+              >
+                <MenuItem value="SAVINGS">Savings</MenuItem>
+                <MenuItem value="CURRENT">Current</MenuItem>
+              </TextField>
+            </Grid>
+
+            <Grid item xs={6}>
+              <TextField
+                select
+                fullWidth
+                label="Nominee?"
+                name="hasNominee"
+                value={formData.hasNominee}
+                onChange={handleChange}
+              >
+                <MenuItem value="YES">Yes</MenuItem>
+                <MenuItem value="NO">No</MenuItem>
+              </TextField>
+            </Grid>
+
+            {formData.hasNominee === "YES" && (
+              <Grid item xs={6}>
                 <TextField
                   fullWidth
-                  label="Account Number"
-                  name="accountNumber"
-                  value={formData.accountNumber}
-                  onChange={handleChange}
-                  required
-                  variant="outlined"
-                  size="small"
-                />
-              </Grid>
-
-              {/* <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="Account Holder Name"
-                  name="accountHolderName"
-                  value={formData.accountHolderName}
-                  onChange={handleChange}
-                  required
-                  variant="outlined"
-                  size="small"
-                />
-              </Grid> */}
-
-              <Grid item xs={12} md={6}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Account Type"
-                  name="accountType"
-                  value={formData.accountType}
-                  onChange={handleChange}
-                  required
-                  variant="outlined"
-                  size="small"
-                >
-                  <MenuItem value="">Select Type</MenuItem>
-                  <MenuItem value="Savings">Savings</MenuItem>
-                  <MenuItem value="Current">Current</MenuItem>
-                </TextField>
-              </Grid>
-
-              <Grid item xs={12} md={6}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Refund"
-                  name="refund"
-                  value={formData.refund}
-                  onChange={handleChange}
-                  required
-                  variant="outlined"
-                  size="small"
-                >
-                  <MenuItem value="">Select Option</MenuItem>
-                  <MenuItem value="Yes">Yes</MenuItem>
-                  <MenuItem value="No">No</MenuItem>
-                </TextField>
-              </Grid>
-
-              <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="Nominee"
+                  label="Nominee Name"
                   name="nominee"
                   value={formData.nominee}
                   onChange={handleChange}
                   required
-                  variant="outlined"
-                  size="small"
                 />
               </Grid>
+            )}
 
-              <Grid item xs={12} md={6}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Select Bank (IFSC)"
-                  value={formData.bankMaster.ifscCode}
-                  onChange={handleBankChange}
-                  required
-                  variant="outlined"
-                  size="small"
-                >
-                  <MenuItem value="">Select Bank</MenuItem>
-                  {banks.map((b) => (
-                    <MenuItem key={b.ifscCode} value={b.ifscCode}>
-                      {b.bankName} ({b.ifscCode})
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+            <Grid item xs={12}>
+              <TextField
+                select
+                fullWidth
+                label={`Bank (IFSC) — FY: ${financialYear}`}
+                name="ifscCode"
+                value={formData.ifscCode}
+                onChange={handleChange}
+                required
+              >
+                {banks.map((b) => (
+                  <MenuItem key={b.ifscCode} value={b.ifscCode}>
+                    {b.bankName} — {b.ifscCode}
+                  </MenuItem>
+                ))}
+              </TextField>
             </Grid>
 
-            {/* 🔹 Buttons Section */}
-            <Box
-              mt={3}
-              textAlign="center"
-              display="flex"
-              justifyContent="center"
-              gap={2}
-            >
-              <Button
-                type="submit"
-                variant="contained"
-                color="primary"
-                size="medium"
-                className="px-4 py-2"
-                disabled={loading}
-              >
-                {loading ? "Saving..." : "Save"}
-              </Button>
+            {bankDetails && (
+              <>
+                <Grid item xs={6}>
+                  <TextField
+                    fullWidth
+                    label="Bank Manager Name"
+                    value={bankDetails.managerName || ""}
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+                <Grid item xs={6}>
+                  <TextField
+                    fullWidth
+                    label="Branch Address"
+                    value={bankDetails.branchAddress || ""}
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+                <Grid item xs={6}>
+                  <TextField
+                    fullWidth
+                    label="Bank Website"
+                    value={bankDetails.bankWebsite || ""}
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+                <Grid item xs={6}>
+                  <TextField
+                    fullWidth
+                    label="Manager EmailId"
+                    value={bankDetails.managerEmail || ""}
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+                 <Grid item xs={6}>
+                  <TextField
+                    fullWidth
+                    label="Manager Contact"
+                    value={bankDetails.managerContact || ""}
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+              </>
+            )}
+          </Grid>
 
-              <Button
-                variant="outlined"
-                color="secondary"
-                size="medium"
-                className="px-4 py-2"
-                onClick={handleViewBanks}
-              >
-                View Bank List
-              </Button>
+          <Box mt={3} display="flex" justifyContent="center">
+            <Button type="submit" variant="contained" disabled={saving || !panNumber || !financialYear}>
+              {saving ? `Saving for ${financialYear}...` : `Add Bank for ${financialYear}`}
+            </Button>
+          </Box>
+        </form>
 
-              {/* ✅ New Import Button */}
-              
-            </Box>
-          </form>
-        </CardContent>
-      </Card>
-    </Box>
+        {/* Dialog for viewing bank accounts */}
+        <Dialog open={openBanksDialog} onClose={() => setOpenBanksDialog(false)} fullWidth maxWidth="md">
+          <DialogTitle>Client Bank Accounts — {financialYear}</DialogTitle>
+          <DialogContent dividers>
+            {existingBanks.filter((b) => b.financialYear === financialYear).length === 0 ? (
+              <Typography>No bank accounts found for this FY.</Typography>
+            ) : (
+              existingBanks
+                .filter((b) => b.financialYear === financialYear)
+                .map((b, index) => (
+                  <Box key={index} sx={{ mb: 2, p: 2, border: "1px solid #e0e0e0", borderRadius: 2 }}>
+                    <Grid container spacing={2}>
+                      <Grid item xs={6}>
+                        <Typography variant="caption">Account Number</Typography>
+                        <Typography>{b.accountNumber}</Typography>
+                      </Grid>
+                      <Grid item xs={6}>
+                        <Typography variant="caption">Account Type</Typography>
+                        <Typography>{b.accountType}</Typography>
+                      </Grid>
+                      <Grid item xs={6}>
+                        <Typography variant="caption">IFSC Code</Typography>
+                        <Typography>{b.ifscCode}</Typography>
+                      </Grid>
+                      {b.bankName && (
+                        <Grid item xs={6}>
+                          <Typography variant="caption">Bank Name</Typography>
+                          <Typography>{b.bankName}</Typography>
+                        </Grid>
+                      )}
+                    </Grid>
+                  </Box>
+                ))
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setOpenBanksDialog(false)}>Close</Button>
+          </DialogActions>
+        </Dialog>
+      </CardContent>
+    </Card>
   );
 };
 

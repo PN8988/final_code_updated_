@@ -27,15 +27,29 @@ export const addBankAccount = (profileId, data) =>
   axios.post(`${API_URL}/addBankAccounts/${profileId}`, data);
 
 
+
+const API_BASE = "http://localhost:8080/api/bank";
+
+// export const getBankMasterList = () => axios.get(`${API_BASE}/getbankDetailsMaster`);
+// export const getBankByIfsc = (ifsc) =>
+//   axios.get(`http://localhost:8080/api/bank/ifsc/${ifsc}`);
+
+
+
+export const getBankMasterList = (ifscCode) =>
+  axios.get(`http://localhost:8080/api/bank-master/${ifscCode}`);
+
+export const getBankByIfsc = (ifscCode) =>
+  axios.get(`http://localhost:8080/api/bank/${ifscCode}`);
 // ----------------------------
 // BANK MASTER APIs
 // ----------------------------
 
-export const getBankMasterList = () =>
-  axios.get(`${API_URL}/getbankDetailsMaster`);
+// export const getBankMasterList = () =>
+//   axios.get(`${API_URL}/getbankDetailsMaster`);
 
-export const getBankByIfsc = (ifsc) =>
-  axios.get(`${API_URL}/getBankByIfsc/${ifsc}`);
+// export const getBankByIfsc = (ifsc) =>
+//   axios.get(`${API_URL}/getBankByIfsc/${ifsc}`);
 
 export const deleteBankMaster = (ifsc) =>
   axios.delete(`${API_URL}/deleteBankMaster/${ifsc}`);

@@ -81,7 +81,8 @@ import TaxCalendarForm from './components/TaxCalendarForm';
 import ReportGeneration from './components/ReportGeneration';
 import GeneratedReport from './components/GenerateReport';
 import MonthlyDashboard from './components/MonthlyDashBoard';
-import KycForm from './components/KycForm';
+import PersonalInfo from './components/PersonalInfo';
+import KycStepperForm from './components/KycStepperForm';
 import AdminDashboard from './components/AdminDashBoard';
 import Navbar from './components/Navbar';
 import DematList from './components/DematList';
@@ -109,9 +110,15 @@ import FinancialYear from './components/FinancialYear';
 import ImportForm from './components/ImportForm';
 import BankImportLandingPage from './components/BankImportLandingPage';
 import BankService from "./service/BankService";
+import BankDetails from "./components/BankDetails";
 import AddressComponent from './components/AddressComponent';
 import DematImportLandingPage from './components/DematImportLandingPage';
 import IncomeCredentialsForm from './components/IncomeCredentialsForm';
+import KycStepperWrapper from './components/KycStepperForm';
+import { ClientKycProvider } from './Context/ClientKycContext';
+import FinancialRecord from './components/FinancialRecord';
+import AppInitializer from './components/pages/AppInitializer';
+import DashboardLayout from './components/pages/DashBoardLayout';
 
 
 function App() {
@@ -156,7 +163,7 @@ function App() {
         <Route path="/property-master" element={<MFirstPage />} />
           <Route path="/addresidentialprop" element={<ResidentialPropAdd />} />
         {/* <Route path="/property-table" element={<PropertyTable />} /> */}
-<Route path="/bank-master" element={<BankMasterForm />}  />
+        <Route path="/bank-master" element={<BankMasterForm />}  />
          <Route path="/sale-details-form" element={<SaleDetailsForm  />} />
        <Route path='/buyer-details' element={<BuyerDetailsForm/>}/>
           {/* <Route path="/propertymanager" element={<PropertyManager/>}/> */}
@@ -167,6 +174,7 @@ function App() {
               <Route path="/acquisition-form" element={< AquisitionForm/>} />
         <Route path="/clientmenusform" element={<ClientMenuForm />} />
             <Route path="/assettab-form" element={<AssetTab />} />
+            <Route path="/init" element={<AppInitializer />} />
              {/* <Route path="/acquisition-form" element={<AcquisitionForm />} /> */}
              <Route path='/sale-consideration-form' element={<SaleConsiderationForm/>}/>
              <Route path="/purchasedetailsandsale" element={<PurchaseAndSaleForm />} />
@@ -202,7 +210,16 @@ function App() {
 <Route path="/import-process-form" element={<ImportProcessForm/>} />
 <Route path='/transaction-form' element={<TransactionReport/>}/>
 <Route path="/bank-Import" element={<BankImport/>} />
-<Route path='/view-client-profile' element={<ClientProfile/>} />
+<Route path="/dashboard-layout" element={<DashboardLayout/>} />
+<Route
+  path="/view-client-profile"
+  element={
+    <ClientKycProvider>
+      <ClientProfile />
+    </ClientKycProvider>
+  }
+/>
+
 <Route path='/salary-form' element={<SalaryForm/>} />
 <Route path='/employer-dashboard' element={<EmployerDashboard/>} />
 <Route path='/rental-income' element={<RentalIncomeForm/>} />
@@ -214,7 +231,16 @@ function App() {
 <Route path="/reports" element={<ReportGeneration/>} />
 <Route path="/admin/generated-reports" element={<GeneratedReport />} />
 <Route path="/monthly-form" element={<MonthlyDashboard/>}/>
-<Route path="/update-kyc" element={<KycForm/>}/>
+<Route path='/basic-kyc' element={<PersonalInfo />} />
+<Route
+  path="/update-kyc"
+  element={
+    <ClientKycProvider>
+      <KycStepperForm />
+    </ClientKycProvider>
+  }
+/>
+
 <Route path='/admin-dashboard' element={<AdminDashboard/>} />
 <Route path="/demat-list"  element={<DematList/>} />
 <Route path="/register" element={<Register/>} />
@@ -241,7 +267,9 @@ function App() {
 <Route path="/update-address" element={<AddressComponent />} />
 <Route path="/dematimport-form"  element={<DematImportLandingPage/>} />
 <Route path="/incomecredential-form"  element={<IncomeCredentialsForm/>} />
+<Route path="/bankDetails-form" element={<BankDetails/>} />
 
+<Route path="/financial-record" element={<FinancialRecord/>} />
 {/* <Route path="/asset-list" element={<AssetListForm/>} /> */}
          
     </ Routes>   

@@ -1,272 +1,293 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { useLocation, useNavigate } from "react-router-dom";
-import "./DematForm.css";
+import { useNavigate,useParams } from "react-router-dom";
+import {
+  Box,
+  Card,
+  CardContent,
+  Typography,
+  Grid,
+  TextField,
+  Button,
+  Divider,
+  Alert
+} from "@mui/material";
+import { useClientKyc } from "../Context/ClientKycContext";
 
-export default function DematForm() {
-  const location = useLocation();
+export default function DematForm({ data }) {   // ✅ accept data prop
   const navigate = useNavigate();
+  const { client: kycClient } = useClientKyc();
+  const { panNumber } = useParams(); // or props
 
   const [client, setClient] = useState(null);
 
   const [form, setForm] = useState({
-    panId: "",
+    panNumber: "",
     dematAccountNo: "",
     d_AccountHolderName: "",
     dpId: "",
+    dematId: "",
     depository: "",
     brokerName: "",
     website: "",
     loginId: "",
     password: "",
     supportNo: "",
-    regiMobileNo: "",
+    registeredMobileNo: "",
     openingDate: "",
     nomineeDetails: "",
   });
 
   const [errors, setErrors] = useState({});
 
-  //------------------------------------
-  // 🔥 Fetch Client Details by PAN ID
-  //------------------------------------
-  const fetchClientByPan = async (panId) => {
-    try {
-      const res = await axios.get(
-        `http://localhost:8080/api/client/getByPan/${panId}`
-      );
+  /* =========================================================
+     ✅ LOAD PAN FROM CLIENT PROFILE (PROP → CONTEXT FALLBACK)
+     ========================================================= */
+  useEffect(() => {
+    const source = data || kycClient;
 
-      if (res.data) {
-        setClient(res.data);
+    console.log("client =", client);
+console.log("client.panNumber =", client?.panNumber);
+console.log("panNumber (route/prop) =", panNumber);
 
-        setForm((prev) => ({
-          ...prev,
-          d_AccountHolderName: res.data.clientName,
-          regiMobileNo: res.data.mobileNumber,
-        }));
-      }
-    } catch (err) {
-      console.log("Client not found for PAN");
-      setClient(null);
+    if (source?.panNumber) {
+      setForm(prev => ({
+        ...prev,
+        panNumber: source.panNumber,
+        d_AccountHolderName: source.fullName || prev.d_AccountHolderName,
+        registeredMobileNo: source.mobileNumber || prev.registeredMobileNo
+      }));
     }
-  };
 
-  //------------------------------------
-  // 🔥 Auto Fetch Demat Master by DPID
-  //------------------------------------
+    if (source?.profileId) {
+      setClient({
+        profileId: source.profileId,
+        clientName: source.fullName,
+        mobileNumber: source.mobileNumber,
+        emailId: source.email
+      });
+    }
+  }, [data, kycClient]);
+
+  /* ========================================================= */
+
   const fetchDematMaster = async (dpid) => {
     try {
       const res = await axios.get(
-        `http://localhost:8080/api/demat/getByDpid/${dpid}`
+        `http://localhost:8080/api/dematmaster/getByDpid/${dpid}`
       );
 
       if (res.data) {
-        setForm((prev) => ({
+        setForm(prev => ({
           ...prev,
+          dematId: res.data.dematId,
           depository: res.data.depository || "",
           brokerName: res.data.brokerName || "",
           website: res.data.website || "",
           supportNo: res.data.supportNumber || "",
           openingDate: res.data.openingDate || "",
           nomineeDetails: res.data.nomineeDetails || "",
+          loginId: res.data.loginId || "",
+          password: res.data.password || "",
         }));
       }
-    } catch (err) {
-      console.log("No matching DPID found");
-    }
+    } catch {}
   };
 
-  //------------------------------------
-  // 🔥 Handle Input Change
-  //------------------------------------
-  function handleChange(e) {
+  const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setForm((prev) => ({ ...prev, [name]: value }));
-
-    if (name === "panId" && value.length === 10) {
-      fetchClientByPan(value);
-    }
+    setForm(prev => ({ ...prev, [name]: value }));
 
     if (name === "dpId" && value.length >= 6) {
       fetchDematMaster(value);
     }
-  }
+  };
 
-  //------------------------------------
-  // 🔥 Validation
-  //------------------------------------
-  function validate() {
+  const validate = () => {
     const errs = {};
-    if (!form.panId) errs.panId = "Required";
+    if (!form.panNumber) errs.panNumber = "Required";
     if (!form.dematAccountNo) errs.dematAccountNo = "Required";
     if (!form.d_AccountHolderName) errs.d_AccountHolderName = "Required";
     if (!form.dpId) errs.dpId = "Required";
     if (!form.loginId) errs.loginId = "Required";
     if (!form.password) errs.password = "Required";
-
     setErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+const handleSubmit = async (e) => {
+  e.preventDefault();
+
+  const panNumber = form.panNumber; // ✅ FIXED
+
+  if (!panNumber) {
+    alert("PAN number not available");
+    return;
   }
 
-  //------------------------------------
-  // 🔥 Submit
-  //------------------------------------
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (!validate()) return;
+  const payload = {
+    dpid: form.dpId,                // ✅ dpId (not dpid typo)
+    dematAccountNo: form.dematAccountNo,
+    accountHolderName: form.d_AccountHolderName,
+    nomineeDetails: form.nomineeDetails
+  };
 
-    try {
-      const payload = {
-        ...form,
-        clientProfile: { profileId: client?.profileId },
-      };
-
-      await axios.post("http://localhost:8080/api/demat/add", payload);
-      alert("Demat Saved Successfully!");
-    } catch (error) {
-      console.error("Error saving demat:", error);
-      alert("Failed to save. Check backend.");
-    }
+  try {
+    await axios.post(
+      `http://localhost:8080/api/demat/add/${panNumber}`,
+      payload
+    );
+    alert("Demat Saved Successfully!");
+  } catch (err) {
+    console.error(err);
+    alert(err?.response?.data || "Failed to save demat");
   }
+};
+
+
 
   return (
-    <div className="demat-container">
-      <button
-        className="btn-secondary"
-        onClick={() => navigate("/demat-list")}
-      >
-        View Demat List
-      </button>
+    <Box maxWidth="lg" mx="auto" mt={4}>
+      <Card>
+        <CardContent>
 
-      <form onSubmit={handleSubmit} className="demat-form">
-        <h3 className="form-title">Add Demat Account</h3>
+          <Typography variant="h5">Add Demat Account</Typography>
+          <Divider sx={{ my: 2 }} />
 
-        {/* 🔹 PAN INPUT */}
-        <div className="form-field">
-          <label>PAN ID</label>
-          <input
-            name="panId"
-            value={form.panId}
-            onChange={handleChange}
-            placeholder="Enter PAN ID"
-            maxLength={10}
+          {/* ✅ PAN DISPLAY */}
+          <TextField
+            label="PAN Number"
+            value={form.panNumber}
+            fullWidth
+            margin="normal"
+            InputProps={{ readOnly: true }}
+            error={!form.panNumber}
+            helperText={!form.panNumber ? "PAN will appear after KYC" : ""}
           />
-          {errors.panId && <p className="error-text">{errors.panId}</p>}
-        </div>
 
-        {/* 🔹 Show Client Info (Like BankForm) */}
-        {client && (
-          <div className="client-box">
-            <h4>Client Information</h4>
-            <p><b>Name:</b> {client.clientName}</p>
-            <p><b>Email:</b> {client.emailId}</p>
-            <p><b>Mobile:</b> {client.mobileNumber}</p>
-            <p><b>Profile ID:</b> {client.profileId}</p>
-          </div>
-        )}
+          {/* {client && (
+            <Alert severity="info" sx={{ my: 2 }}>
+              <strong>{client.clientName}</strong><br />
+              {client.emailId} | {client.mobileNumber}
+            </Alert>
+          )} */}
 
-        <div className="form-grid">
-          {/* Demat fields remain same */}
-          <div className="form-field">
-            <label>Demat Account No</label>
-            <input
-              name="dematAccountNo"
-              value={form.dematAccountNo}
-              onChange={handleChange}
-              placeholder="Enter Demat Account Number"
-            />
-            {errors.dematAccountNo && (
-              <p className="error-text">{errors.dematAccountNo}</p>
-            )}
-          </div>
+         
 
-          <div className="form-field">
-            <label>Account Holder Name</label>
-            <input
-              name="d_AccountHolderName"
-              value={form.d_AccountHolderName}
-              onChange={handleChange}
-              placeholder="Enter Account Holder Name"
-            />
-          </div>
 
-          <div className="form-field">
-            <label>DP ID</label>
-            <input
-              name="dpId"
-              value={form.dpId}
-              onChange={handleChange}
-              placeholder="Enter DPID"
-            />
-            {errors.dpId && <p className="error-text">{errors.dpId}</p>}
-          </div>
+          {/* Client Info */}
+          {client && (
+            <Alert severity="info" sx={{ my: 2 }}>
+              <strong>{client.clientName}</strong><br />
+              {client.emailId} | {client.mobileNumber}<br />
+              Profile ID: {client.profileId}
+            </Alert>
+          )}
 
-          <div className="form-field">
-            <label>Broker Name</label>
-            <input name="brokerName" value={form.brokerName} readOnly />
-          </div>
+          <Grid container spacing={2}>
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Demat Account No"
+                name="dematAccountNo"
+                value={form.dematAccountNo}
+                onChange={handleChange}
+                error={!!errors.dematAccountNo}
+                helperText={errors.dematAccountNo}
+                fullWidth
+              />
+            </Grid>
 
-          <div className="form-field">
-            <label>Depository</label>
-            <input name="depository" value={form.depository} readOnly />
-          </div>
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Account Holder Name"
+                name="d_AccountHolderName"
+                value={form.d_AccountHolderName}
+                onChange={handleChange}
+                fullWidth
+              />
+            </Grid>
 
-          <div className="form-field">
-            <label>Website</label>
-            <input name="website" value={form.website} readOnly />
-          </div>
+            <Grid item xs={12} md={4}>
+              <TextField
+                label="DP ID"
+                name="dpId"
+                value={form.dpId}
+                onChange={handleChange}
+                error={!!errors.dpId}
+                helperText={errors.dpId}
+                fullWidth
+              />
+            </Grid>
 
-          <div className="form-field">
-            <label>Support Number</label>
-            <input name="supportNo" value={form.supportNo} readOnly />
-          </div>
+            <Grid item xs={12} md={4}>
+              <TextField label="Broker Name" value={form.brokerName} fullWidth InputProps={{ readOnly: true }} />
+            </Grid>
 
-          <div className="form-field">
-            <label>Opening Date</label>
-            <input type="date" name="openingDate" value={form.openingDate} readOnly />
-          </div>
+            <Grid item xs={12} md={4}>
+              <TextField label="Depository" value={form.depository} fullWidth InputProps={{ readOnly: true }} />
+            </Grid>
 
-          <div className="form-field">
-            <label>Registered Mobile No</label>
-            <input name="regiMobileNo" value={form.regiMobileNo} readOnly />
-          </div>
+            <Grid item xs={12} md={6}>
+              <TextField label="Website" value={form.website} fullWidth InputProps={{ readOnly: true }} />
+            </Grid>
 
-          <div className="form-field full-width">
-            <label>Nominee Details</label>
-            <textarea
-              name="nomineeDetails"
-              value={form.nomineeDetails}
-              onChange={handleChange}
-              placeholder="Enter nominee details"
-            />
-          </div>
+            <Grid item xs={12} md={6}>
+              <TextField label="Support Number" value={form.supportNo} fullWidth InputProps={{ readOnly: true }} />
+            </Grid>
 
-          <div className="form-field">
-            <label>Login ID</label>
-            <input
-              name="loginId"
-              value={form.loginId}
-              onChange={handleChange}
-              placeholder="Enter Login ID"
-            />
-          </div>
+            <Grid item xs={12} md={6}>
+              <TextField label="Opening Date" type="date" value={form.openingDate} fullWidth InputLabelProps={{ shrink: true }} InputProps={{ readOnly: true }} />
+            </Grid>
 
-          <div className="form-field">
-            <label>Password</label>
-            <input
-              name="password"
-              type="password"
-              value={form.password}
-              onChange={handleChange}
-              placeholder="Enter Password"
-            />
-          </div>
+            <Grid item xs={12} md={6}>
+              <TextField label="Registered Mobile No" value={form.registeredMobileNo} fullWidth InputLabelProps= {{readOnly: true}}/>
+            </Grid>
 
-        </div>
+            <Grid item xs={12}>
+              <TextField
+                label="Nominee Details"
+                name="nomineeDetails"
+                value={form.nomineeDetails}
+                onChange={handleChange}
+                multiline
+                rows={3}
+                fullWidth
+              />
+            </Grid>
 
-        <button type="submit" className="btn-primary">Save</button>
-      </form>
-    </div>
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Login ID"
+                name="loginId"
+                value={form.loginId}
+                onChange={handleChange}
+                error={!!errors.loginId}
+                helperText={errors.loginId}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Password"
+                type="password"
+                name="password"
+                value={form.password}
+                onChange={handleChange}
+                error={!!errors.password}
+                helperText={errors.password}
+                fullWidth
+              />
+            </Grid>
+          </Grid>
+
+          <Box mt={4} textAlign="right">
+            <Button variant="contained" size="large" onClick={handleSubmit}>
+              Save Demat
+            </Button>
+          </Box>
+        </CardContent>
+      </Card>
+    </Box>
   );
 }

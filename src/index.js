@@ -4,17 +4,24 @@ import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { AppProvider } from '../src/Client/context/AppContext';
+import { ClientKycProvider } from './Context/ClientKycContext';
 
 import 'bootstrap/dist/css/bootstrap.min.css';
+import { UserProvider } from './Context/UserContext';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 
 root.render(
-  <React.StrictMode>
-<AppProvider>
-   <App />
-</AppProvider>
-   </React.StrictMode>
+//   <React.StrictMode>
+// <AppProvider>
+//    <App />
+// </AppProvider>
+//    </React.StrictMode>
+<UserProvider>
+<ClientKycProvider>
+    <App />
+  </ClientKycProvider>
+  </UserProvider>
 );
 
  //If you want to start measuring performance in your app, pass a function

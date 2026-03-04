@@ -17,10 +17,13 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import "./Register.css";
+import { useContext } from "react";
+import { UserContext } from "../Context/UserContext";
+
 
 export default function Register() {
   const navigate = useNavigate();
-
+  const { setUser } = useContext(UserContext);
   const [form, setForm] = useState({
     //panId: "",
     fullName: "",
@@ -44,7 +47,7 @@ export default function Register() {
 
     try {
       const response = await fetch(
-        "http://localhost:8080/api/users/register", // ✅ CORRECT API
+        "http://localhost:8080/api/v1/auth/register", // ✅ CORRECT API
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -53,18 +56,26 @@ export default function Register() {
         }
       );
 
-      if (!response.ok) {
-        const errorMsg = await response.text();
-        throw new Error(errorMsg || "Registration failed");
-      }
+     if (!response.ok) {
+  const errorMsg = await response.text();
+  throw new Error(errorMsg || "Registration failed");
+}
 
-      setPopup({
-        show: true,
-        message: "Registration Successful!",
-        type: "success",
-      });
+// store user globally
+setUser({
+  fullName: form.fullName,
+  email: form.email,
+  mobileNumber: form.mobileNumber,
+  role: form.role,
+});
 
-      setTimeout(() => navigate("/login"), 1500);
+setPopup({
+  show: true,
+  message: "Registration Successful!",
+  type: "success",
+});
+
+setTimeout(() => navigate("/login"), 1500);
 
     } catch (err) {
       setPopup({

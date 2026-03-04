@@ -4,28 +4,29 @@ import { useNavigate } from "react-router-dom";
 import "./EmployerForm.css";
 
 const EmployerForm = () => {
+  const navigate = useNavigate();
+
+  // 🔹 REQUIRED backend fields
+  const [profileId, setProfileId] = useState(1); // ⚠️ set dynamically if needed
   const [tanNumber, setTanNumber] = useState("");
   const [employerName, setEmployerName] = useState("");
   const [panNumber, setPanNumber] = useState("");
   const [designation, setDesignation] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [formA, setFormA] = useState(null);
-  const [formB, setFormB] = useState(null);
-  const [tanNotFound, setTanNotFound] = useState(false);
 
-  // 🔹 new state for autosuggestions
+  const [tanNotFound, setTanNotFound] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
 
-  const navigate = useNavigate();
-
-  // 🔹 Fetch employer details when user leaves input
+  // 🔹 Fetch employer master on blur
   const handleTanBlur = async () => {
     if (!tanNumber) return;
+
     try {
       const res = await axios.get(
-        `http://localhost:8080/api/residential/getEmployer/${tanNumber}`
+        `http://localhost:8080/api/employer-master/${tanNumber}`
       );
+
       if (res.data) {
         setEmployerName(res.data.employerName || "");
         setPanNumber(res.data.panNumber || "");
@@ -36,24 +37,23 @@ const EmployerForm = () => {
         setTanNotFound(true);
       }
     } catch (err) {
-      console.error("Employer not found", err);
       setEmployerName("");
       setPanNumber("");
       setTanNotFound(true);
     }
   };
 
-  // 🔹 Fetch autosuggestions as user types
+  // 🔹 Autosuggestions
   const handleTanChange = async (value) => {
     setTanNumber(value);
+
     if (value.length >= 2) {
       try {
         const res = await axios.get(
           `http://localhost:8080/api/employer/search?tan=${value}`
         );
         setSuggestions(res.data || []);
-      } catch (err) {
-        console.error("Error fetching suggestions", err);
+      } catch {
         setSuggestions([]);
       }
     } else {
@@ -61,43 +61,49 @@ const EmployerForm = () => {
     }
   };
 
-  // 🔹 When user selects a suggestion
+  // 🔹 Select suggestion
   const handleSelectSuggestion = (tan, empName, pan) => {
     setTanNumber(tan);
     setEmployerName(empName || "");
     setPanNumber(pan || "");
-    setSuggestions([]); // hide list
+    setSuggestions([]);
     setTanNotFound(false);
   };
 
-  // 🔹 Submit form
+  // 🔹 SUBMIT (JSON payload)
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const formData = new FormData();
-    formData.append("tanNumber", tanNumber);
-    formData.append("employerName", employerName);
-    formData.append("panNumber", panNumber);
-    formData.append("designation", designation);
-    formData.append("fromDate", fromDate);
-    formData.append("toDate", toDate);
-    if (formA) formData.append("formA", formA);
-    if (formB) formData.append("formB", formB);
+    const payload = {
+      profileId,          // ✅ REQUIRED
+      tanNumber,
+      employerName,
+      panNumber,
+      designation,
+      fromDate,
+      toDate
+    };
 
     try {
-      await axios.post("http://localhost:8080/api/employer/employerForm", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      alert("Form submitted successfully");
+      await axios.post(
+        "http://localhost:8080/api/employer/employerForm",
+        payload,
+        { headers: { "Content-Type": "application/json" } }
+      );
+
+      alert("Employer saved successfully");
       navigate("/employerlist");
+
     } catch (err) {
-      console.error("Error submitting form", err);
+      console.error(err);
+      alert(err.response?.data || "Failed to save employer");
     }
   };
 
   return (
     <div className="employer-form-container">
       <h2>Employer Form</h2>
+
       <form onSubmit={handleSubmit}>
         <div className="employer-form-row">
           <div className="employer-form-group">
@@ -105,7 +111,6 @@ const EmployerForm = () => {
             <div className="tan-input-container">
               <input
                 type="text"
-                placeholder="Enter TAN Number"
                 value={tanNumber}
                 onChange={(e) => handleTanChange(e.target.value)}
                 onBlur={handleTanBlur}
@@ -121,12 +126,12 @@ const EmployerForm = () => {
                 </button>
               )}
             </div>
-            {/* 🔹 Suggestions dropdown */}
+
             {suggestions.length > 0 && (
               <ul className="suggestions-list">
-                {suggestions.map((s, idx) => (
+                {suggestions.map((s, i) => (
                   <li
-                    key={idx}
+                    key={i}
                     onClick={() =>
                       handleSelectSuggestion(
                         s.tanNumber,
@@ -144,31 +149,20 @@ const EmployerForm = () => {
 
           <div className="employer-form-group">
             <label>Employer Name</label>
-            <input
-              type="text"
-              value={employerName}
-              readOnly
-              placeholder="Auto-filled"
-            />
+            <input type="text" value={employerName} readOnly />
           </div>
         </div>
 
         <div className="employer-form-row">
           <div className="employer-form-group">
             <label>Employer PAN</label>
-            <input
-              type="text"
-              value={panNumber}
-              readOnly
-              placeholder="Auto-filled"
-            />
+            <input type="text" value={panNumber} readOnly />
           </div>
 
           <div className="employer-form-group">
             <label>Designation</label>
             <input
               type="text"
-              placeholder="Enter Designation"
               value={designation}
               onChange={(e) => setDesignation(e.target.value)}
               required
@@ -177,7 +171,7 @@ const EmployerForm = () => {
         </div>
 
         <div className="employer-form-row">
-          <div className="form-group">
+          <div className="employer-form-group">
             <label>From Date</label>
             <input
               type="date"
@@ -198,17 +192,6 @@ const EmployerForm = () => {
           </div>
         </div>
 
-        <div className="employer-form-row">
-          <div className="employer-form-group">
-            <label>Upload Form-A</label>
-            <input type="file" onChange={(e) => setFormA(e.target.files[0])} />
-          </div>
-
-          <div className="employer-form-group">
-            <label>Upload Form-B</label>
-            <input type="file" onChange={(e) => setFormB(e.target.files[0])} />
-          </div>
-        </div>
         <div className="btns-groupp2">
           <button type="submit" className="submit-btns">
             Save
@@ -216,9 +199,7 @@ const EmployerForm = () => {
           <button
             type="button"
             className="display-btn"
-            onClick={() => {
-              navigate("/employerlist");
-            }}
+            onClick={() => navigate("/employerlist")}
           >
             View
           </button>
